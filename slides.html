@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Day 13 — LLM vs Agent</title>
+<style>
+  :root{
+    --bg:#0f1117;
+    --panel:#171a23;
+    --panel2:#1e222d;
+    --border:#2a2f3d;
+    --text:#eef0f5;
+    --muted:#9aa3b5;
+    --accent:#7c9cff;
+    --accent2:#ff9d7c;
+    --good:#5fd6a4;
+  }
+  *{box-sizing:border-box;}
+  html,body{
+    margin:0;padding:0;height:100%;
+    background:var(--bg);
+    color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    overflow:hidden;
+  }
+  .deck{
+    position:relative;
+    width:100vw;height:100vh;
+  }
+  .slide{
+    position:absolute;
+    top:0;left:0;
+    width:100%;height:100%;
+    display:none;
+    flex-direction:column;
+    justify-content:center;
+    align-items:center;
+    padding:6vh 8vw;
+    opacity:0;
+    transition:opacity .35s ease;
+  }
+  .slide.active{
+    display:flex;
+    opacity:1;
+  }
+  .slide-inner{
+    width:100%;
+    max-width:1100px;
+  }
+  h1{
+    font-size:3.2rem;
+    margin:0 0 .3em 0;
+    letter-spacing:-0.02em;
+  }
+  h2{
+    font-size:2.4rem;
+    margin:0 0 .6em 0;
+    letter-spacing:-0.01em;
+  }
+  h2 .tag{
+    display:inline-block;
+    font-size:.9rem;
+    font-weight:600;
+    color:var(--muted);
+    text-transform:uppercase;
+    letter-spacing:.12em;
+    margin-bottom:.6em;
+    display:block;
+  }
+  p.lead{
+    font-size:1.4rem;
+    color:var(--muted);
+    line-height:1.5;
+    margin:0 0 1em 0;
+  }
+  .subtitle{
+    font-size:1.3rem;
+    color:var(--muted);
+    margin-top:.2em;
+  }
+  .badge{
+    display:inline-block;
+    font-size:.85rem;
+    color:var(--bg);
+    background:var(--accent);
+    padding:.25em .8em;
+    border-radius:999px;
+    font-weight:700;
+    margin-bottom:1.2em;
+    letter-spacing:.02em;
+  }
+
+  /* Compare columns */
+  .compare{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:28px;
+    margin-top:1em;
+  }
+  .card{
+    background:var(--panel);
+    border:1px solid var(--border);
+    border-radius:16px;
+    padding:28px 26px;
+  }
+  .card.llm{border-top:4px solid var(--accent);}
+  .card.agent{border-top:4px solid var(--accent2);}
+  .card h3{
+    margin:0 0 .5em 0;
+    font-size:1.5rem;
+  }
+  .card.llm h3{color:var(--accent);}
+  .card.agent h3{color:var(--accent2);}
+  .card ul{
+    margin:0;
+    padding-left:1.2em;
+    color:var(--text);
+    font-size:1.05rem;
+    line-height:1.7;
+  }
+  .card li{margin-bottom:.4em;}
+  .card .sub{color:var(--muted);font-size:.95rem;margin-top:.8em;}
+
+  /* Table */
+  table.cmp{
+    width:100%;
+    border-collapse:collapse;
+    margin-top:1em;
+    font-size:1.05rem;
+  }
+  table.cmp th, table.cmp td{
+    padding:14px 18px;
+    border-bottom:1px solid var(--border);
+    text-align:left;
+  }
+  table.cmp th{
+    color:var(--muted);
+    font-size:.85rem;
+    text-transform:uppercase;
+    letter-spacing:.06em;
+    font-weight:700;
+  }
+  table.cmp th.llm-col{color:var(--accent);}
+  table.cmp th.agent-col{color:var(--accent2);}
+  table.cmp td.dim{color:var(--muted);font-weight:600;white-space:nowrap;}
+  table.cmp tr:last-child td{border-bottom:none;}
+
+  /* Flow diagram */
+  .flow{
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:14px;
+    margin-top:1.5em;
+    flex-wrap:wrap;
+  }
+  .node{
+    background:var(--panel2);
+    border:1px solid var(--border);
+    border-radius:12px;
+    padding:16px 20px;
+    font-size:1rem;
+    text-align:center;
+    min-width:120px;
+  }
+  .node.hi{border-color:var(--accent);color:var(--accent);}
+  .node.hi2{border-color:var(--accent2);color:var(--accent2);}
+  .arrow{color:var(--muted);font-size:1.4rem;}
+  .flow-block{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:10px;
+    margin:1.6em 0;
+  }
+  .flow-label{
+    font-size:.85rem;
+    text-transform:uppercase;
+    letter-spacing:.1em;
+    color:var(--muted);
+    margin-bottom:.2em;
+  }
+  .loop-note{
+    color:var(--good);
+    font-size:.9rem;
+    margin-top:.4em;
+  }
+
+  /* Use case grid */
+  .usecases{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:16px;
+    margin-top:1.2em;
+  }
+  .uc{
+    background:var(--panel);
+    border:1px solid var(--border);
+    border-radius:12px;
+    padding:18px 20px;
+  }
+  .uc .icon{font-size:1.5rem;margin-bottom:.3em;display:block;}
+  .uc h4{margin:0 0 .3em 0;font-size:1.1rem;}
+  .uc p{margin:0;color:var(--muted);font-size:.95rem;line-height:1.5;}
+
+  /* Summary */
+  .summary-grid{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:24px;
+    margin-top:1em;
+  }
+  .pick{
+    background:var(--panel2);
+    border-radius:14px;
+    padding:22px;
+    border:1px solid var(--border);
+  }
+  .pick strong{font-size:1.15rem;display:block;margin-bottom:.4em;}
+  .pick.a strong{color:var(--accent);}
+  .pick.b strong{color:var(--accent2);}
+
+  /* Progress + nav */
+  .progress{
+    position:fixed;
+    bottom:0;left:0;
+    height:4px;
+    background:linear-gradient(90deg,var(--accent),var(--accent2));
+    transition:width .3s ease;
+    z-index:20;
+  }
+  .pager{
+    position:fixed;
+    bottom:18px;right:24px;
+    color:var(--muted);
+    font-size:.85rem;
+    letter-spacing:.05em;
+    z-index:20;
+    user-select:none;
+  }
+  .navhint{
+    position:fixed;
+    bottom:18px;left:24px;
+    color:var(--muted);
+    font-size:.8rem;
+    z-index:20;
+    user-select:none;
+  }
+  .nav-btn{
+    position:fixed;
+    top:50%;
+    transform:translateY(-50%);
+    background:var(--panel);
+    border:1px solid var(--border);
+    color:var(--text);
+    width:44px;height:44px;
+    border-radius:50%;
+    display:flex;align-items:center;justify-content:center;
+    cursor:pointer;
+    font-size:1.2rem;
+    z-index:20;
+    opacity:.6;
+    transition:opacity .2s;
+  }
+  .nav-btn:hover{opacity:1;}
+  .nav-btn.prev{left:20px;}
+  .nav-btn.next{right:20px;}
+
+  code.inline{
+    background:var(--panel2);
+    padding:.15em .5em;
+    border-radius:6px;
+    font-size:.9em;
+    color:var(--accent);
+  }
+  .kicker{
+    color:var(--muted);
+    font-size:1rem;
+    letter-spacing:.15em;
+    text-transform:uppercase;
+    margin-bottom:1.2em;
+  }
+</style>
+</head>
+<body>
+
+<div class="deck">
+
+  <!-- Slide 1: Title -->
+  <section class="slide active">
+    <div class="slide-inner" style="text-align:center;">
+      <div class="kicker">Day 13</div>
+      <h1>LLMs vs. Agents</h1>
+      <p class="subtitle">What changes when a language model starts taking actions</p>
+    </div>
+  </section>
+
+  <!-- Slide 2: Core idea -->
+  <section class="slide">
+    <div class="slide-inner">
+      <span class="tag">The Core Idea</span>
+      <h2>A model that talks vs. a model that acts</h2>
+      <div class="compare">
+        <div class="card llm">
+          <h3>LLM</h3>
+          <ul>
+            <li>Takes text in, produces text out</li>
+            <li>One pass: prompt → response</li>
+            <li>No memory of the world beyond the conversation</li>
+            <li>Can't check its own answer or take a next step</li>
+          </ul>
+          <div class="sub">Think: a very well-read person answering from their head.</div>
+        </div>
+        <div class="card agent">
+          <h3>Agent</h3>
+          <ul>
+            <li>LLM + tools + a loop</li>
+            <li>Plans, acts, observes results, repeats</li>
+            <li>Can read files, call APIs, run code, browse the web</li>
+            <li>Decides when it's actually done</li>
+          </ul>
+          <div class="sub">Think: that same person, now with a laptop, internet access, and permission to act.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Slide 3: Flow diagram -->
+  <section class="slide">
+    <div class="slide-inner">
+      <span class="tag">How Each One Runs</span>
+      <h2>Single pass vs. a loop</h2>
+
+      <div class="flow-block">
+        <div class="flow-label">LLM</div>
+        <div class="flow">
+          <div class="node hi">Prompt</div>
+          <div class="arrow">→</div>
+          <div class="node hi">Model</div>
+          <div class="arrow">→</div>
+          <div class="node hi">Response</div>
+        </div>
+      </div>
+
+      <div class="flow-block">
+        <div class="flow-label">Agent</div>
+        <div class="flow">
+          <div class="node hi2">Goal</div>
+          <div class="arrow">→</div>
+          <div class="node hi2">Plan</div>
+          <div class="arrow">→</div>
+          <div class="node hi2">Tool Call</div>
+          <div class="arrow">→</div>
+          <div class="node hi2">Observe</div>
+          <div class="arrow">→</div>
+          <div class="node hi2">Done?</div>
+        </div>
+        <div class="loop-note">↺ loops back to "Plan" until the goal is satisfied</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Slide 4: Comparison table -->
+  <section class="slide">
+    <div class="slide-inner">
+      <span class="tag">Side by Side</span>
+      <h2>Comparison table</h2>
+      <table class="cmp">
+        <tr>
+          <th>Dimension</th>
+          <th class="llm-col">LLM</th>
+          <th class="agent-col">Agent</th>
+        </tr>
+        <tr>
+          <td class="dim">Interaction</td>
+          <td>Single request → single response</td>
+          <td>Multi-step loop until goal is met</td>
+        </tr>
+        <tr>
+          <td class="dim">Tools</td>
+          <td>None (text only)</td>
+          <td>Search, code exec, files, APIs, other agents</td>
+        </tr>
+        <tr>
+          <td class="dim">Memory / state</td>
+          <td>Only the current context window</td>
+          <td>Can persist state across steps and sessions</td>
+        </tr>
+        <tr>
+          <td class="dim">Autonomy</td>
+          <td>None — waits for the next prompt</td>
+          <td>Decides its own next action</td>
+        </tr>
+        <tr>
+          <td class="dim">Error handling</td>
+          <td>Can't verify its own output</td>
+          <td>Can observe results and retry / self-correct</td>
+        </tr>
+        <tr>
+          <td class="dim">Cost & latency</td>
+          <td>Low, fast, predictable</td>
+          <td>Higher, variable — many model calls per task</td>
+        </tr>
+        <tr>
+          <td class="dim">Best for</td>
+          <td>Language in → language out tasks</td>
+          <td>Real-world, multi-step tasks with a goal</td>
+        </tr>
+      </table>
+    </div>
+  </section>
+
+  <!-- Slide 5: LLM use cases -->
+  <section class="slide">
+    <div class="slide-inner">
+      <span class="badge" style="background:var(--accent);">LLM Use Cases</span>
+      <h2>When plain text-in, text-out is enough</h2>
+      <div class="usecases">
+        <div class="uc">
+          <span class="icon">✍️</span>
+          <h4>Writing & rewriting</h4>
+          <p>Drafting emails, summarizing articles, rewriting tone, translation.</p>
+        </div>
+        <div class="uc">
+          <span class="icon">💬</span>
+          <h4>Q&A / chat</h4>
+          <p>Answering questions from general knowledge, explaining concepts.</p>
+        </div>
+        <div class="uc">
+          <span class="icon">🏷️</span>
+          <h4>Classification & extraction</h4>
+          <p>Sentiment tagging, entity extraction, structuring unstructured text.</p>
+        </div>
+        <div class="uc">
+          <span class="icon">💡</span>
+          <h4>Brainstorming</h4>
+          <p>Generating ideas, outlines, naming, creative writing.</p>
+        </div>
+        <div class="uc">
+          <span class="icon">🧑‍💻</span>
+          <h4>Code snippets</h4>
+          <p>Writing/explaining a single function when no execution is needed.</p>
+        </div>
+        <div class="uc">
+          <span class="icon">📄</span>
+          <h4>Single-doc summarization</h4>
+          <p>Everything the model needs already fits in the prompt.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Slide 6: Agent use cases -->
+  <section class="slide">
+    <div class="slide-inner">
+      <span class="badge" style="background:var(--accent2);">Agent Use Cases</span>
+      <h2>When the task needs steps, tools, or the outside world</h2>
+      <div class="usecases">
+        <div class="uc">
+          <span class="icon">🛠️</span>
+          <h4>Coding agents</h4>
+          <p>Read a codebase, edit multiple files, run tests, fix failures — like this session.</p>
+        </div>
+        <div class="uc">
+          <span class="icon">🔎</span>
+          <h4>Research agents</h4>
+          <p>Search the web, fetch sources, cross-check facts, write a cited report.</p>
+        </div>
+        <div class="uc">
+          <span class="icon">📅</span>
+          <h4>Task automation</h4>
+          <p>Book a meeting, file an expense report, triage a support ticket end-to-end.</p>
+        </div>
+        <div class="uc">
+          <span class="icon">📊</span>
+          <h4>Data pipelines</h4>
+          <p>Query a database, transform results, generate a chart, email the output.</p>
+        </div>
+        <div class="uc">
+          <span class="icon">🤝</span>
+          <h4>Multi-agent workflows</h4>
+          <p>Specialized agents (planner, coder, reviewer) collaborating on one goal.</p>
+        </div>
+        <div class="uc">
+          <span class="icon">🖥️</span>
+          <h4>Computer use</h4>
+          <p>Navigating a UI, filling forms, operating software the way a human would.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Slide 7: Summary -->
+  <section class="slide">
+    <div class="slide-inner">
+      <span class="tag">Takeaway</span>
+      <h2>Same model, different job</h2>
+      <p class="lead">An agent isn't a different kind of model — it's an LLM wrapped in a loop with tools and a stopping condition.</p>
+      <div class="summary-grid">
+        <div class="pick a">
+          <strong>Reach for an LLM when...</strong>
+          the task is self-contained in language: write it, explain it, classify it, and you're done in one shot.
+        </div>
+        <div class="pick b">
+          <strong>Reach for an agent when...</strong>
+          the task needs multiple steps, outside information, tool use, or the system must decide what to do next.
+        </div>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<div class="progress" id="progress"></div>
+<div class="pager" id="pager"></div>
+<div class="navhint">← → or click to navigate · Esc for overview</div>
+<div class="nav-btn prev" onclick="go(-1)">‹</div>
+<div class="nav-btn next" onclick="go(1)">›</div>
+
+<script>
+  const slides = document.querySelectorAll('.slide');
+  let idx = 0;
+
+  function render(){
+    slides.forEach((s,i)=> s.classList.toggle('active', i===idx));
+    document.getElementById('progress').style.width = ((idx+1)/slides.length*100) + '%';
+    document.getElementById('pager').textContent = (idx+1) + ' / ' + slides.length;
+  }
+
+  function go(delta){
+    idx = Math.min(Math.max(idx+delta,0), slides.length-1);
+    render();
+  }
+
+  document.addEventListener('keydown', (e)=>{
+    if(e.key==='ArrowRight' || e.key===' ' || e.key==='PageDown') go(1);
+    if(e.key==='ArrowLeft' || e.key==='PageUp') go(-1);
+  });
+
+  document.querySelector('.deck').addEventListener('click', (e)=>{
+    if(e.target.closest('.nav-btn')) return;
+    const x = e.clientX / window.innerWidth;
+    go(x < 0.5 ? -1 : 1);
+  });
+
+  render();
+</script>
+
+</body>
+</html>
